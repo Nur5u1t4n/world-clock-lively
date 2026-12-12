@@ -11,6 +11,8 @@
 html{font-size:clamp(11px,.78vw,22px)}
 html,body{margin:0;height:100%;overflow:hidden;background:radial-gradient(ellipse at 50% 42%,#14233a,var(--bg) 70%);color:var(--ink);font-family:"Bahnschrift","Segoe UI Variable","Inter","Noto Sans","Cantarell",system-ui,sans-serif;font-variant-numeric:tabular-nums;cursor:grab;touch-action:none;user-select:none}
 body.drag{cursor:grabbing}body.pk{cursor:pointer}
+body.locked{cursor:default}
+#ctl button:disabled{opacity:.35;cursor:not-allowed}
 canvas,svg#ov{position:absolute;inset:0}
 svg#ov{pointer-events:none}
 #labels{position:absolute;inset:0;pointer-events:none}
@@ -26,16 +28,19 @@ svg#ov{pointer-events:none}
 .lb.home .n{font-size:1.1rem;color:var(--home)}
 .bc{position:absolute;left:0;top:0;white-space:nowrap;font-size:.9rem;line-height:1.2;padding:.1rem .45rem;background:rgba(8,14,24,.82);border:1px solid #243449;border-radius:.35rem;color:var(--mute)}
 .bc b{font-weight:400;color:#fff;margin-left:.45em}
-#legend{position:absolute;left:1.6rem;bottom:calc(var(--sb) + .8rem);font-size:.85rem;color:var(--mute);padding:.4rem .7rem;background:rgba(8,14,24,.85);border-radius:.5rem;display:flex;gap:1.4rem}
+#legend{position:absolute;left:1.6rem;bottom:calc(var(--sb) + .8rem);font-size:.85rem;color:var(--mute);padding:.4rem .7rem;background:rgba(8,14,24,.85);border-radius:.5rem;display:flex;gap:1.4rem;opacity:.6;transition:opacity .25s}
 #legend b{display:inline-block;width:.7rem;height:.7rem;border-radius:50%;margin-right:.45rem;vertical-align:-.05rem;border:2px solid var(--ok)}
 #legend b.d{border:0;background:#8fb8c9}
 #legend b.nt{border:0;background:#304256}
 #ctl{position:absolute;right:1.2rem;bottom:calc(var(--sb) + .8rem);display:flex;gap:.5rem;opacity:.5;transition:opacity .25s}#ctl:hover{opacity:1}
-body.act #ctl,#ctl:focus-within{opacity:1}
+body.act #ctl,body.act #legend,#ctl:focus-within,#legend:hover{opacity:1}
 #ctl button{width:2.6rem;height:2.6rem;border-radius:50%;border:1px solid #2a3a4f;background:rgba(14,22,35,.9);color:var(--ink);font-size:1.3rem;line-height:1;cursor:pointer}
 #ctl button:hover{border-color:var(--home)}
+#lock{font-family:"Segoe UI Symbol",system-ui,sans-serif}
 #panel{position:absolute;right:1.2rem;bottom:calc(var(--sb) + 4.2rem);width:23rem;max-height:calc(100vh - var(--sb) - 6rem);overflow:auto;padding:1rem;background:rgba(14,22,35,.94);border:1px solid #2a3a4f;border-radius:.7rem;font-size:1rem;cursor:default;user-select:text}
 #panel[hidden]{display:none}
+#toast{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + .8rem);padding:.5rem 1rem;background:rgba(14,22,35,.94);border:1px solid var(--home);border-radius:.5rem;color:var(--ink);font-size:.9rem;white-space:nowrap}
+#toast[hidden]{display:none}
 .hint{font-size:.85rem;color:var(--mute);margin:0 0 .8rem;line-height:1.4}
 #panel h2{font-size:.95rem;font-weight:600;margin:1rem 0 .4rem;color:var(--mute)}
 #q{width:100%;padding:.55rem .7rem;border-radius:.4rem;border:1px solid #2a3a4f;background:#0d1726;color:var(--ink);font:inherit}
@@ -43,12 +48,16 @@ button{font:inherit}
 #res{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem}
 #res button,.row button{background:#16263b;border:1px solid #2a3a4f;color:var(--ink);border-radius:.4rem;padding:.25rem .55rem;cursor:pointer}
 #res button:hover,.row button:hover{border-color:var(--home)}
+.chip{display:inline-flex;align-items:center;gap:.15rem;background:#16263b;border:1px solid #2a3a4f;border-radius:.4rem;padding:.1rem .3rem}
+#res .chip button{background:transparent;border:0;color:var(--ink);padding:.1rem .25rem;cursor:pointer}
+#res .chip button:hover{color:var(--home)}
 #cur{list-style:none;margin:0;padding:0}
 .row{display:flex;align-items:center;gap:.4rem;padding:.3rem 0}
 .row span{flex:1}
 .row.h span{color:var(--home)}
 #panel label{display:block;margin-top:.8rem}
 :focus-visible{outline:2px solid var(--home);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
 </style>
 </head>
 <body>
@@ -60,44 +69,58 @@ button{font:inherit}
   <button id="zi" aria-label="Приблизить" title="Приблизить">+</button>
   <button id="zo" aria-label="Отдалить" title="Отдалить">−</button>
   <button id="zh" aria-label="Вернуть карту" title="Вернуть карту">⌂</button>
+  <button id="lock" aria-label="Заблокировать карту" title="Заблокировать карту" aria-pressed="false">🔓&#xFE0E;</button>
   <button id="gear" aria-label="Настройки городов" title="Города">⚙</button>
 </div>
 <aside id="panel" hidden>
-  <p class="hint">Кнопки + и − меняют масштаб, перетаскивание двигает карту. Клик по городу на карте закрепляет его с временем, повторный клик по метке убирает.</p>
-  <input id="q" type="search" placeholder="Добавить город" autocomplete="off">
+  <p class="hint">Кнопки + и −, колесо мыши и щипок двумя пальцами меняют масштаб, перетаскивание двигает карту. Клик по городу на карте закрепляет его с временем (не более 20), повторный клик по метке убирает. Кнопка ⌂ у найденного города сразу делает его вашим.</p>
+  <div class="row"><span id="home-cur"></span><button id="home-clear" type="button" title="Определять ваш город по системному часовому поясу">Авто</button></div>
+  <input id="q" type="search" placeholder="Добавить город" aria-label="Добавить город" autocomplete="off">
   <div id="res"></div>
   <h2>Закреплены</h2>
   <ul id="cur"></ul>
   <label><input type="checkbox" id="h24"> 24-часовой формат</label>
   <label><input type="checkbox" id="ctr"> Карта по центру на моём городе</label>
+  <label><input type="checkbox" id="lock-cb"> Блокировать карту (без перемещения и масштаба)</label>
 </aside>
+<div id="toast" role="status" hidden></div>
 <script>
 const MASK="AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAfwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAPj/z////3EAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAD/++f///w8AAPADgAEAAOADAAAAAAAAAAAAAAAg3N4f/v///wcAAB8AAAAAAAA4AAAAAAAAAAAAAAADAOAH/P///wcAAA4AAAAAAAAwAAAAAAAAAAAAAAC8cQwBAP///wcAAAAAAIAHAMD/DwDwAAAAAAAAAOAAAAAAAPz//wMAAAAAAGAAAPz/AQAAAAAAAAAAAOBdc/MDAPj//wEAAAAAABjAwP///z9gAAAAA4AAAED8A/P/AOD//////////zjg/v///z//HwAAAPj/A0/8X4PwB/D//wAAAOA/AADh/v///////wM+/P///////////////////wMAnBMgAgAAAAAAAAAAyP///////////////////wEAOAAAAQAAAAAAAAAA5////////////////////8CBBwAAAAAAAAAAAAAAAOD//////88GH8AfAAwAwJ////////////////9/APz//////wNxDIAPAAAA8M///////////////98/APzf/////wHwAwAGAAAA+M///////////////+ADAPAB+P///wHwMwAAAAAA8A//////////////ZBgAAIACgP///wPgfwAAAAAQAAf///////////8fAA4AACAAAP///z/gfwAAAAAwYMf///////////8PAB8AAAQAAP7////5/wMAAABoQOj///////////8DAA8AAAAAgPz////5/wcAAADs+P////////////9/AAcAAAAAAPj////7/wMAAADg+f////////////9/AAEAAAAAAPj/////zwAAAAAw/v////////////+/AAAAAAAAAPD/////Gw4AAACg//////////////8fAAAAAAAAAOD/////HxAAAADA//////////////8fAAAAAAAAAOD//////wAAAACA//9P/vj///////8PAAAAAAAAAOD/////EwAAAACA//wHfPz////////HAAAAAAAAAOD/////AQAAAAD8g/EH8Pj////////gAAAAAAAAAOD/////AAAAAAD8Aebn+fH//////z8AAAAAAAAAAOD///9/AAAAAAD8AGT8//H//////xpgAAAAAAAAAMD///8/AAAAAAD8AMT8//H/////fzggAAAAAAAAAID///8fAAAAAABwdAD8/////////zE4AAAAAAAAAID///8fAAAAAACwfwBD/////////zA/AAAAAAAAAAD+//8PAAAAAAD4fwAA/////////wAHAAAAAAAAAAD8//8DAAAAAAD8/2OA/////////4EAAAAAAAAAAADo//8DAAAAAAD8/+///////////wEAAAAAAAAAAADo/wkCAAAAAAD+//////z//////wEAAAAAAAAAAADYfwACAAAAAID///8///n//////wEAAAAAAAAAAACgfwAWAAAAAMD///9//+H//////wAAAAAAAAAAAAAgfwAAAAAAAMD///9//jPg////fwAAAAAAAAAAAAAAfgAAAAAAAOD//////H/A////PwEAAAAAAAAAAAAAfAAIAAAAAOD//////f/A/+f/BwAAAAAAAAAAAAAAfDBwAAAAAOD/////+X8A/sN/AAAAAAAAAAAAAAAA+DgAAwAAAOD/////+T8A/oB/AwAAAAAAAAAAAAAA4B8AAAAAAOD/////8x8AfoB/AAMAAAAAAAAAAAAAgPwAAAAAAOD/////8wcAPoD+AAEAAAAAAAAAAAAAAPgBAAAAAOD/////7wEAHAD+AQEAAAAAAAAAAAAAAMAAAAAAAOD/////PwAAHAD8AQQAAAAAAAAAAAAAAICAAgAAAMD/////HwMAGADgAAoAAAAAAAAAAAAAAADBfgAAAID//////wMAGABAAAAAAAAAAAAAAAAAAADy/wAAAID//////wEAIAAGAAwAAAAAAAAAAAAAAADw/wEAAAD//////wEAIAAIAAgAAAAAAAAAAAAAAADw/x8AAAD8+P///wAAAAAZYAAAAAAAAAAAAAAAAADg/z8AAAAAwP///wAAAAAbMAAAAAAAAAAAAAAAAADw/z8AAAAAwP//fwAAAAAWfAAAAAAAAAAAAAAAAAD4/38AAAAAwP//HwAAAAAcficAAAAAAAAAAAAAAAD8//8BAAAAwP//DwAAAAAYPiABAAAAAAAAAAAAAAD8//8DAAAAwP//BwAAAAA4vgEaAAAAAAAAAAAAAAD8//8/AAAAgP//BwAAAABwEBL+AAAAAAAAAAAAAAD8////AAAAAP//AwAAAABgAADwAQAAAAAAAAAAAAD8////AQAAAP//AwAAAADABADyAwEAAAAAAAAAAAD4////AQAAAP7/AwAAAAAAHADwBgQAAAAAAAAAAADw////AAAAAP7/BwAAAAAAAAQADAAAAAAAAAAAAADw//9/AAAAAP7/BwAAAAAAAAAAAAAAAAAAAAAAAADg//9/AAAAAP7/BwAAAAAAAICHAAAAAAAAAAAAAADg//8/AAAAAP//BwEAAAAAANDHAAAAAAAAAAAAAADA//8/AAAAAP//hwMAAAAAAPjHAQAAAAAAAAAAAAAA//8/AAAAAP//4QEAAAAAAPzfAQAAAAAAAAAAAAAA/v8/AAAAAP//4AEAAAAAAP7/AwAAAAAAAAAAAAAA/v8fAAAAAP5/wAAAAAAAgP//ByAAAAAAAAAAAAAA/v8fAAAAAP7/4AAAAAAA4P//D0AAAAAAAAAAAAAA/v8HAAAAAPz/4AAAAAAA8P//HwAAAAAAAAAAAAAA/v8AAAAAAPx/YAAAAAAA8P//PwAAAAAAAAAAAAAA/v8AAAAAAPw/AAAAAAAA8P//PwAAAAAAAAAAAAAA/v8AAAAAAPw/AAAAAAAA8P//PwAAAAAAAAAAAAAA/38AAAAAAPgfAAAAAAAA4P//PwAAAAAAAAAAAAAA/z8AAAAAAPAPAAAAAAAA4P//PwAAAAAAAAAAAAAA/x8AAAAAAPAHAAAAAAAA4B/+PwAAAAAAAAAAAAAA/w8AAAAAAPABAAAAAAAA4Af0HwAAAAAAAAAAAAAA/wMAAAAAAAAAAAAAAAAAAADwDwAIAAAAAAAAAACA/wMAAAAAAAAAAAAAAAAAAADgDwAQAAAAAAAAAACA/wEAAAAAAAAAAAAAAAAAAADAAgBwAAAAAAAAAACAfwAAAAAAAAAAAAAAAAAAAAAAAAAwAAAAAAAAAACAHwAAAAAAAAAAAAAAAAAAAAAABgAQAAAAAAAAAACAHwAAAAAAAAAAAAAAAAAAAAAABgAMAAAAAAAAAADADwAAAAAAAAAAAAAAAAAAAAAAAAADAAAAAAAAAADABwAAAAAAAAAAAAAAAAAAAAAAAIADAAAAAAAAAADADwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADABwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAAwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAADAgwEAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAACABwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAHwAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAMAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAIAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAGAAAAAAAAAAAADwAAAR4Pv4HAAAAAAAAAAAAAAAACAAAAAAAAAAA4P8/4P//////BwAAAAAAAAAAAAAAPwAAAAAAAADg//8//P///////wMAAAAAAAAAAACAewAAAADI/v////8///////////8BAAAAAAAAABAAeAAAAID///////////////////8DAAAAAAAe4P//fwAAAMD//////////////////38AAADA////////BwAAAPz//////////////////x8AAEDz//////8/AAAA8P///////////////////x8AABj///////8PAIAH/////////////////////38AAADA//////8/gPAD4P///////////////////wcAAAD+////////P4Dx/////////////////////w8AAAD8//////////////////////////////////8AAPz/AQAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
 const TZS=["Asia/Tokyo","Asia/Kolkata","America/Mexico_City","Asia/Shanghai","America/Sao_Paulo","America/New_York","Asia/Karachi","America/Argentina/Buenos_Aires","Europe/Moscow","Europe/Istanbul","Asia/Dhaka","Africa/Cairo","Asia/Seoul","Asia/Jakarta","America/Los_Angeles","Europe/London","Asia/Tehran","America/Lima","Asia/Manila","America/Bogota","Africa/Kinshasa","America/Chicago","Asia/Bangkok","Asia/Hong_Kong","Australia/Sydney","Asia/Baghdad","Europe/Paris","Australia/Melbourne","Asia/Taipei","Africa/Lagos","America/Toronto","Asia/Ho_Chi_Minh","Asia/Riyadh","Asia/Singapore","Asia/Chongqing","Asia/Rangoon","Africa/Luanda","Africa/Khartoum","Europe/Madrid","Europe/Berlin","Africa/Casablanca","Asia/Kabul","America/Montreal","Africa/Addis_Ababa","America/Santiago","Africa/Nairobi","Africa/Johannesburg","Africa/Dar_es_Salaam","Africa/Algiers","Africa/Dakar","America/Phoenix","America/Caracas","Europe/Kiev","Europe/Rome","America/Havana","Asia/Tashkent","Europe/Vienna","Africa/Accra","Asia/Baku","Europe/Athens","America/Denver","Europe/Bucharest","Asia/Urumqi","Asia/Beirut","Asia/Jerusalem","Europe/Warsaw","Europe/Minsk","Europe/Budapest","Europe/Lisbon","Africa/Tunis","America/Guayaquil","Asia/Phnom_Penh","America/Vancouver","Asia/Kuala_Lumpur","Australia/Brisbane","Europe/Brussels","Asia/Yekaterinburg","Europe/Stockholm","Asia/Dubai","Asia/Novosibirsk","Australia/Perth","America/La_Paz","Europe/Belgrade","Asia/Yerevan","Asia/Aqtobe","Asia/Qatar","Asia/Omsk","Asia/Kuwait","Asia/Amman","Asia/Tbilisi","Europe/Sofia","Europe/Dublin","America/Edmonton","Europe/Samara","Asia/Kathmandu","Europe/Amsterdam","Asia/Dushanbe","America/Panama","Europe/Helsinki","Asia/Ulaanbaatar","Asia/Bishkek","Europe/Saratov","Europe/Volgograd","Pacific/Auckland","America/Montevideo","Europe/Zurich","Europe/Riga","Europe/Zagreb","Europe/Oslo","Europe/Chisinau","Asia/Muscat","Asia/Ashgabat","Asia/Samarkand","Asia/Krasnoyarsk","Europe/Copenhagen","Asia/Vladivostok","Europe/Prague","Pacific/Honolulu","Asia/Irkutsk","Asia/Barnaul","Europe/Vilnius","Asia/Tomsk","Asia/Novokuznetsk","Europe/Kaliningrad","Europe/Tallinn","Asia/Chita","Pacific/Port_Moresby","America/Anchorage","Asia/Yakutsk","Asia/Colombo","Asia/Kamchatka","Asia/Sakhalin","Atlantic/Reykjavik","Asia/Magadan"];
 const RAW=[["Токио",35.69,139.75,0],["Мумбаи",19.02,72.86,1],["Мехико",19.44,-99.13,2],["Шанхай",31.22,121.44,3],["Сан-Паулу",-23.56,-46.63,4],["Нью-Йорк",40.75,-73.98,5],["Карачи",24.87,66.99,6],["Буэнос-Айрес",-34.6,-58.4,7],["Дели",28.67,77.23,1],["Москва",55.75,37.62,8],["Стамбул",41.1,29.01,9],["Дакка",23.72,90.41,10],["Каир",30.05,31.25,11],["Сеул",37.57,127,12],["Калькутта",22.49,88.32,1],["Пекин",39.93,116.39,3],["Джакарта",-6.17,106.83,13],["Лос-Анджелес",33.99,-118.18,14],["Лондон",51.5,-0.12,15],["Тегеран",35.67,51.42,16],["Лима",-12.05,-77.05,17],["Манила",14.6,120.98,18],["Богота",4.6,-74.08,19],["Осака",34.75,135.46,0],["Рио-де-Жанейро",-22.93,-43.23,4],["Киншаса",-4.33,15.31,20],["Лахор",31.56,74.35,6],["Гуанчжоу",23.14,113.33,3],["Бангалор",12.97,77.56,1],["Чикаго",41.83,-87.75,21],["Бангкок",13.75,100.52,22],["Гонконг",22.3,114.19,23],["Ченнаи",13.09,80.28,1],["Ухань",30.58,114.27,3],["Сидней",-33.92,151.19,24],["Багдад",33.34,44.39,25],["Париж",48.87,2.33,26],["Мельбурн",-37.82,144.98,27],["Тайбэй",25.04,121.57,28],["Лагос",6.44,3.39,29],["Торонто",43.7,-79.42,30],["Хошимин",10.78,106.7,31],["Эр-Рияд",24.64,46.77,32],["Шэньчжэнь",22.55,114.12,3],["Сингапур",1.29,103.86,33],["Хьюстон",29.82,-95.34,21],["Чэнду",30.67,104.07,34],["Санкт-Петербург",59.94,30.32,8],["Янгон",16.78,96.17,35],["Луанда",-8.84,13.23,36],["Анкара",39.93,32.86,9],["Филадельфия",40,-75.17,5],["Пусан",35.1,129.01,12],["Хартум",15.59,32.53,37],["Барселона",41.38,2.18,38],["Берлин",52.52,13.4,39],["Касабланка",33.6,-7.62,40],["Кабул",34.52,69.18,41],["Бразилиа",-15.78,-47.92,4],["Монреаль",45.5,-73.58,42],["Даллас",32.82,-96.84,21],["Майами",25.79,-80.22,5],["Джидда",21.52,39.22,32],["Аддис-Абеба",9.03,38.7,43],["Ханой",21.03,105.85,31],["Сантьяго",-33.45,-70.67,44],["Найроби",-1.28,36.82,45],["Кейптаун",-33.92,18.43,46],["Дар-эс-Салам",-6.8,39.27,47],["Мадрид",40.4,-3.68,38],["Йоханнесбург",-26.17,28.03,46],["Алжир",36.76,3.05,48],["Дакар",14.72,-17.47,49],["Бостон",42.33,-71.07,5],["Атланта",33.83,-84.4,5],["Вашингтон",38.9,-77.01,5],["Финикс",33.54,-112.07,50],["Каракас",10.5,-66.92,51],["Саппоро",43.07,141.34,0],["Киев",50.43,30.52,52],["Милан",45.47,9.21,53],["Сан-Франциско",37.74,-122.46,14],["Гавана",23.13,-82.36,54],["Ташкент",41.31,69.29,55],["Вена",48.2,16.37,56],["Аккра",5.55,-0.22,57],["Баку",40.4,49.86,58],["Афины",37.98,23.73,59],["Денвер",39.74,-104.98,60],["Бухарест",44.43,26.1,61],["Урумчи",43.81,87.58,62],["Сиэтл",47.57,-122.34,14],["Франкфурт",50.1,8.68,39],["Бейрут",33.87,35.51,63],["Гамбург",53.55,10,39],["Тель-Авив",32.08,34.77,64],["Варшава",52.25,21,65],["Минск",53.9,27.57,66],["Рим",41.9,12.48,53],["Будапешт",47.5,19.08,67],["Лиссабон",38.72,-9.14,68],["Тунис",36.8,10.18,69],["Кито",-0.21,-78.5,70],["Пномпень",11.55,104.92,71],["Ванкувер",49.27,-123.12,72],["Куала-Лумпур",3.17,101.7,73],["Брисбен",-27.46,153.04,74],["Брюссель",50.83,4.33,75],["Харьков",50,36.25,52],["Манчестер",53.5,-2.25,15],["Екатеринбург",56.85,60.6,76],["Мюнхен",48.13,11.57,39],["Стокгольм",59.35,18.1,77],["Дубай",25.23,55.28,78],["Нижний Новгород",56.33,44,8],["Новосибирск",55.03,82.96,79],["Перт",-31.96,115.84,80],["Ла-Пас",-16.5,-68.15,81],["Лас-Вегас",36.21,-115.22,14],["Белград",44.82,20.47,82],["Ереван",40.18,44.51,83],["Алматы",43.32,76.92,84],["Доха",25.29,51.53,85],["Омск",54.99,73.4,86],["Эль-Кувейт",29.37,47.98,87],["Амман",31.95,35.93,88],["Тбилиси",41.73,44.79,89],["Ростов-на-Дону",47.23,39.71,8],["София",42.68,23.32,90],["Челябинск",55.15,61.44,76],["Дублин",53.33,-6.25,91],["Казань",55.75,49.13,8],["Калгари",51.08,-114.08,92],["Самара",53.2,50.15,93],["Уфа",54.79,56.04,76],["Пермь",58,56.25,76],["Иерусалим",31.78,35.21,64],["Катманду",27.72,85.32,94],["Амстердам",52.35,4.92,95],["Душанбе",38.56,68.77,96],["Одесса",46.49,30.71,52],["Панама",8.97,-79.53,97],["Хельсинки",60.18,24.93,98],["Улан-Батор",47.92,106.92,99],["Бишкек",42.87,74.59,100],["Саратов",51.58,46.03,101],["Волгоград",48.71,44.5,102],["Львов",49.83,24.03,52],["Окленд",-36.85,174.76,103],["Монтевидео",-34.86,-56.17,104],["Цюрих",47.38,8.55,105],["Рига",56.95,24.1,106],["Женева",46.21,6.14,105],["Загреб",45.8,16,107],["Осло",59.92,10.75,108],["Исламабад",33.7,73.17,6],["Кишинёв",47.01,28.86,109],["Маскат",23.61,58.59,110],["Ашхабад",37.95,58.38,111],["Самарканд",39.67,66.94,112],["Красноярск",56.01,92.87,113],["Копенгаген",55.68,12.57,114],["Краснодар",45.02,39,8],["Владивосток",43.13,131.91,115],["Прага",50.08,14.47,116],["Абу-Даби",24.47,54.37,78],["Гонолулу",21.31,-157.86,117],["Иркутск",52.32,104.25,118],["Воронеж",51.73,39.27,8],["Барнаул",53.35,83.75,119],["Хабаровск",48.45,135.12,115],["Оренбург",51.78,55.11,76],["Вильнюс",54.68,25.32,120],["Томск",56.49,84.98,121],["Кемерово",55.34,86.09,122],["Эдинбург",55.95,-3.22,15],["Тюмень",57.14,65.53,76],["Шымкент",42.32,69.6,84],["Калининград",54.7,20.5,123],["Караганда",49.88,73.12,84],["Таллин",59.43,24.73,124],["Улан-Удэ",51.82,107.62,118],["Сургут",61.26,73.43,76],["Астана",51.18,71.43,84],["Тараз",42.9,71.36,84],["Курган",55.46,65.34,76],["Сочи",43.59,39.73,8],["Павлодар",52.3,76.95,84],["Семей",50.43,80.28,84],["Веллингтон",-41.3,174.78,103],["Чита",52.06,113.47,125],["Усть-Каменогорск",49.99,82.61,84],["Мурманск",68.97,33.1,8],["Порт-Морсби",-9.46,147.19,126],["Актобе",50.28,57.17,84],["Анкоридж",61.22,-149.9,127],["Костанай",53.22,63.63,84],["Якутск",62.03,129.74,128],["Коломбо",6.93,79.86,129],["Кызылорда",44.8,65.46,84],["Уральск",51.27,51.33,84],["Петропавловск-Камчатский",53.06,158.62,130],["Южно-Сахалинск",46.96,142.74,131],["Атырау",47.11,51.92,84],["Норильск",69.34,88.22,113],["Рейкьявик",64.15,-21.95,132],["Кокшетау",53.3,69.42,84],["Магадан",59.57,150.81,133],["Актау",43.62,51.24,84],["Архангельск",64.54,40.54,8],["Петропавловск",54.87,69.15,84]];
 const CITIES=RAW.map((a,i)=>({n:a[0],lat:a[1],lon:a[2],tz:TZS[a[3]],r:i}));
 
-const $=s=>document.querySelector(s),K="worldclock.v4",NS="http://www.w3.org/2000/svg";
+const $=s=>document.querySelector(s),K="worldclock.v4",NS="http://www.w3.org/2000/svg",MAX_PIN=20;
 const mask=Uint8Array.from(atob(MASK),c=>c.charCodeAt(0));
-let S={list:["Москва","Токио"],home:"Петропавловск",h24:true,center:true};
+let S={list:["Москва","Токио"],home:null,h24:true,center:true,lock:false}; /* home=null — город определяется авто по системному часовому поясу */
 try{Object.assign(S,JSON.parse(localStorage.getItem(K)||"{}"))}catch(e){}
 const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
 const byName=n=>CITIES.find(c=>c.n.toLowerCase()===String(n).trim().toLowerCase());
 const p2=n=>String(n).padStart(2,"0"),clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
+let toastT;function showToast(m){const t=$("#toast");t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,2600)}
 
-const fm={};
+const fm={},tzWarned=new Set();
 function off(tz,t){
   try{
     const f=fm[tz]||(fm[tz]=new Intl.DateTimeFormat("en-US",{timeZone:tz,hourCycle:"h23",year:"numeric",month:"numeric",day:"numeric",hour:"numeric",minute:"numeric",second:"numeric"}));
     const p={};f.formatToParts(t).forEach(x=>p[x.type]=+x.value);
     return (Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second)-Math.floor(t/1000)*1000)/6e4;
-  }catch(e){return 0}
+  }catch(e){if(!tzWarned.has(tz)){tzWarned.add(tz);console.warn("Неизвестный часовой пояс, взят UTC:",tz)}return 0}
 }
-const home=()=>byName(S.home)||byName("Петропавловск")||CITIES[0];
+const TZ_ALIAS={"Europe/Kyiv":"Europe/Kiev","Asia/Yangon":"Asia/Rangoon","Asia/Almaty":"Asia/Aqtobe","Asia/Qyzylorda":"Asia/Aqtobe","Asia/Oral":"Asia/Aqtobe","Asia/Qostanay":"Asia/Aqtobe","Asia/Atyrau":"Asia/Aqtobe"};
+function autoHome(tzArg,nowArg){
+  const now=typeof nowArg==="number"?nowArg:Date.now();
+  let tz=tzArg;
+  if(!tz){try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone}catch(e){tz=""}}
+  if(tz){const want=TZ_ALIAS[tz]||tz;const byTz=CITIES.find(c=>(TZ_ALIAS[c.tz]||c.tz)===want);if(byTz)return byTz}
+  const offVal=tz?off(tz,now):-new Date(now).getTimezoneOffset();
+  return CITIES.find(c=>off(c.tz,now)===offVal)||null;
+}
+const home=()=>byName(S.home)||autoHome()||CITIES[0];
 const dist=(a,b)=>{const r=Math.PI/180;return Math.hypot((b.lon-a.lon)*r*Math.cos((a.lat+b.lat)/2*r),(b.lat-a.lat)*r)*6371};
 
 let W,H,sc,items=[],HM,ORDER=[],bgShown=[];
-const SB=56,BG=new Map(),V={lon:0,lat:13,z:1},TOP=84,BOT=-58;
+const SB=parseFloat(getComputedStyle(document.documentElement).getPropertyValue("--sb"))||56,BG=new Map(),V={lon:0,lat:13,z:1},TOP=84,BOT=-58,ZOOM_STEP=1.5;
 const cv=$("#cv"),ctx=cv.getContext("2d"),ov=$("#ov"),gb=$("#gb"),gp=$("#gp"),LB=$("#labels");
 const wl=d=>((d+540)%360+360)%360-180,kk=()=>sc*V.z;
 const px=lon=>W/2+wl(lon-V.lon)*kk(),py=lat=>(H-SB)/2+(V.lat-lat)*kk();
@@ -105,7 +128,7 @@ function clampV(){
   const hl=(H-SB)/2/kk();V.lon=wl(V.lon);
   V.lat=hl*2>=TOP-BOT?(TOP+BOT)/2:clamp(V.lat,BOT+hl,TOP-hl);
 }
-function resetView(){V.z=1;V.lon=S.center?HM.lon:0;V.lat=(TOP+BOT)/2;req()}
+function resetView(){if(S.lock){req();return}V.z=1;V.lon=S.center?HM.lon:0;V.lat=(TOP+BOT)/2;req()}
 let rq=0;const req=()=>{if(!rq)rq=requestAnimationFrame(()=>{rq=0;render()})};
 
 /* день и ночь */
@@ -116,7 +139,7 @@ function sun(t){
   let lon=ra/r-(280.46061837+360.98564736629*d);
   return {dec,lon:wl(lon)*r};
 }
-const LV=new Uint8Array(240*120),LC=[],SC=[];
+const LV=new Uint8Array(240*120),XS=new Float32Array(240),LC=[],SC=[];
 for(let l=0;l<16;l++){const t=l/15;LC.push(`rgb(${48+95*t|0},${66+118*t|0},${86+115*t|0})`);SC.push(`rgba(120,160,190,${.02+.07*t})`)}
 function shade(){
   const {dec,lon}=sun(Date.now()),r=Math.PI/180;
@@ -127,23 +150,26 @@ function shade(){
 }
 function drawMap(){
   ctx.clearRect(0,0,W,H);
-  const k=kk(),rr=k*.5,sq=Math.min(k*.3,5),xs=new Float32Array(240);
-  for(let c=0;c<240;c++)xs[c]=px(-180+(c+.5)*1.5);
+  const k=kk(),rr=k*.5,sq=Math.min(k*.3,5);
+  /* Пакетная отрисовка: по одному Path2D на уровень яркости вместо заливки каждой клетки */
+  const land=LC.map(()=>new Path2D()),sea=LC.map(()=>new Path2D());
+  for(let c=0;c<240;c++)XS[c]=px(-180+(c+.5)*1.5);
   for(let row=4;row<99;row++){
     const y=py(90-(row+.5)*1.5);if(y<-rr||y>H+rr)continue;
     for(let c=0;c<240;c++){
-      const x=xs[c];if(x<-rr||x>W+rr)continue;
-      const i=row*240+c;
-      if((mask[i>>3]>>(i&7))&1){ctx.fillStyle=LC[LV[i]];ctx.beginPath();ctx.arc(x,y,rr,0,6.3);ctx.fill()}
-      else{ctx.fillStyle=SC[LV[i]];ctx.fillRect(x-sq/2,y-sq/2,sq,sq)}
+      const x=XS[c];if(x<-rr||x>W+rr)continue;
+      const i=row*240+c,l=LV[i];
+      if((mask[i>>3]>>(i&7))&1){land[l].moveTo(x+rr,y);land[l].arc(x,y,rr,0,6.3)}
+      else sea[l].rect(x-sq/2,y-sq/2,sq,sq);
     }
   }
+  for(let l=0;l<16;l++){ctx.fillStyle=LC[l];ctx.fill(land[l]);ctx.fillStyle=SC[l];ctx.fill(sea[l])}
 }
 
 /* закреплённые города */
 function clearBg(){BG.forEach(b=>{b.el.remove();b.dot.remove()});BG.clear();bgShown=[]}
 function rebuild(){
-  HM=home();S.list=S.list.filter(byName);
+  HM=home();S.list=[...new Set(S.list.filter(byName).map(c=>byName(c).n))].slice(0,MAX_PIN);
   const cs=[HM,...S.list.map(byName).filter(c=>c.n!==HM.n)];
   CITIES.forEach(c=>{const b=c.r<45?1:c.r<110?2:3;c.te=dist(HM,c)<1800?Math.max(1,b-1):b});
   ORDER=[...CITIES].sort((a,b)=>a.te-b.te||a.r-b.r);
@@ -161,10 +187,11 @@ function rebuild(){
   resize();panelRender();
 }
 function resize(){
-  const dpr=window.devicePixelRatio||1;W=innerWidth;H=innerHeight;
+  const dpr=Math.min(window.devicePixelRatio||1,2);W=innerWidth;H=innerHeight;
   cv.width=W*dpr;cv.height=H*dpr;cv.style.width=W+"px";cv.style.height=H+"px";ctx.setTransform(dpr,0,0,dpr,0,0);
   ov.setAttribute("viewBox",`0 0 ${W} ${H}`);
   sc=Math.min(W*.95/360,(H-SB)*.88/(TOP-BOT));
+  BG.forEach(b=>{b.w=0;b.h=0}); /* vw-зависимый шрифт мог изменить ширину подписей */
   tick();render();
 }
 const coll=(a,b)=>a.x<b.x+b.w+6&&b.x<a.x+a.w+6&&a.y<b.y+b.h+3&&b.y<a.y+a.h+3;
@@ -192,8 +219,8 @@ function layout(){
 }
 /* остальные города: появляются при приближении, ближние к вам раньше */
 const GATE=[0,1.4,2.2,3.2];
-function timeOf(c,now){const d=new Date(now+off(c.tz,now)*6e4);return fmtT(d.getUTCHours(),d.getUTCMinutes())}
-const fmtT=(h,m)=>S.h24?`${p2(h)}:${p2(m)}`:`${h%12||12}:${p2(m)} ${h<12?"AM":"PM"}`;
+function timeOf(c,now){const d=new Date(now+off(c.tz,now)*6e4);return fmtT(d.getUTCHours(),d.getUTCMinutes())+fmtAP(d.getUTCHours())}
+const fmtT=(h,m)=>S.h24?`${p2(h)}:${p2(m)}`:`${h%12||12}:${p2(m)}`,fmtAP=h=>S.h24?"":` ${h<12?"ДП":"ПП"}`;
 function layoutBg(placed){
   bgShown.forEach(b=>{b.el.style.display="none";b.dot.style.display="none"});
   const prev=new Set(bgShown),pin=new Set(items.map(i=>i.c.n)),now=Date.now();bgShown=[];
@@ -215,12 +242,14 @@ function layoutBg(placed){
     b.dot.style.display="";b.dot.setAttribute("cx",x);b.dot.setAttribute("cy",y);bgShown.push(b);
   }
 }
+let lastMin=-1;
 function tick(){
   const now=Date.now(),oh=off(HM.tz,now);let ch=false;
+  const minute=Math.floor(now/6e4);if(minute!==lastMin){lastMin=minute;BG.forEach(b=>{b.w=0;b.h=0});ch=true}
   items.forEach(it=>{
     const oc=off(it.c.tz,now),d=new Date(now+oc*6e4),h=d.getUTCHours(),m=d.getUTCMinutes();
-    it.t.textContent=fmtT(h,m);
-    if(it.home){const sm=document.createElement("small");sm.textContent=p2(d.getUTCSeconds());it.t.appendChild(sm)}
+    it.t.textContent=it.home?fmtT(h,m):fmtT(h,m)+fmtAP(h); /* домашнему AP ставится после секунд ниже */
+    if(it.home){const sm=document.createElement("small");sm.textContent=p2(d.getUTCSeconds());it.t.appendChild(sm);const ap=fmtAP(h);if(ap)it.t.appendChild(document.createTextNode(ap))}
     else{
       const df=(oc-oh)/60,a=Math.abs(df),hh=Math.floor(a),mm=Math.round((a-hh)*60);
       let t=df===0?"как у вас":(df>0?"+":"−")+hh+(mm?":"+p2(mm):"")+" ч";
@@ -236,19 +265,32 @@ function tick(){
   bgShown.forEach(b=>b.t.textContent=timeOf(b.c,now));
   if(ch)req();
 }
-setInterval(tick,1000);
-setInterval(()=>{shade();req()},30000);
+setInterval(()=>{if(!document.hidden)tick()},1000);
+setInterval(()=>{if(!document.hidden){shade();req()}},30000);
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){shade();tick();req()}});
 addEventListener("resize",resize);
 
 /* масштаб и сдвиг */
 function zoomAt(cx,cy,f){
+  if(S.lock)return;
   const k0=kk(),lo=V.lon+(cx-W/2)/k0,la=V.lat-(cy-(H-SB)/2)/k0;
   V.z=clamp(V.z*f,1,8);const k1=kk();
   V.lon=lo-(cx-W/2)/k1;V.lat=la+(cy-(H-SB)/2)/k1;req();
 }
 const zoomHome=f=>{const h=items[0];h&&h.vis?zoomAt(h.x,h.y,f):zoomAt(W/2,(H-SB)/2,f)};
 const inUi=e=>e.target.closest&&e.target.closest("#panel,#ctl");
-let drag=null;
+let drag=null,pinch=null;const pointers=new Map();
+function resetPointers(){pointers.clear();pinch=null;drag=null;document.body.classList.remove("drag")}
+function applyLock(){
+  const b=$("#lock");if(!b)return;
+  b.textContent=S.lock?"🔒\uFE0E":"🔓\uFE0E"; /* U+FE0E — текстовая (монохромная) форма, как у остальных глифов */
+  b.title=S.lock?"Карта заблокирована — нажмите, чтобы разблокировать":"Заблокировать карту";
+  b.setAttribute("aria-label",b.title);b.setAttribute("aria-pressed",S.lock?"true":"false");
+  $("#zi").disabled=$("#zo").disabled=$("#zh").disabled=!!S.lock;
+  const c=$("#lock-cb");if(c)c.checked=!!S.lock;
+  document.body.classList.toggle("locked",!!S.lock);
+}
+function setLock(v){S.lock=!!v;save();if(S.lock)resetPointers();applyLock()}
 function pick(x,y){
   let best=null,bd=1e9;
   items.forEach(it=>{if(!it.home&&it.vis){const d=Math.hypot(it.x-x,it.y-y);if(d<14&&d<bd){bd=d;best={rm:it.c.n}}}});
@@ -258,38 +300,65 @@ function pick(x,y){
   });
   return best;
 }
-addEventListener("pointerdown",e=>{if(e.button||inUi(e))return;drag={x:e.clientX,y:e.clientY,lon:V.lon,lat:V.lat,moved:false}});
+addEventListener("pointerdown",e=>{
+  if(e.button||inUi(e)||S.lock)return;
+  pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  if(pointers.size===2){const p=[...pointers.values()];pinch={d:Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y),mx:(p[0].x+p[1].x)/2,my:(p[0].y+p[1].y)/2};drag=null;document.body.classList.add("drag");return}
+  drag={x:e.clientX,y:e.clientY,lon:V.lon,lat:V.lat,moved:false};
+});
 addEventListener("pointermove",e=>{
   document.body.classList.add("act");clearTimeout(hideT);hideT=setTimeout(()=>{if(panel.hidden)document.body.classList.remove("act")},3000);
-  if(!drag){document.body.classList.toggle("pk",!!pick(e.clientX,e.clientY));return}
+  if(pointers.has(e.pointerId))pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  /* pointerup мог потеряться над другим окном: кнопка физически отпущена (buttons===0), а драга активен — сбрасываем залипшее состояние */
+  if(e.buttons===0&&(drag||pinch||pointers.size)){resetPointers();document.body.classList.toggle("pk",!!pick(e.clientX,e.clientY));return}
+  if(pinch&&pointers.size>=2){
+    const p=[...pointers.values()],d=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y),mx=(p[0].x+p[1].x)/2,my=(p[0].y+p[1].y)/2,k=kk();
+    V.lon-=(mx-pinch.mx)/k;V.lat+=(my-pinch.my)/k;
+    if(pinch.d>0&&d>0)zoomAt(mx,my,clamp(d/pinch.d,.8,1.25));
+    pinch.d=d;pinch.mx=mx;pinch.my=my;return;
+  }
+  if(!drag){document.body.classList.toggle("pk",!S.lock&&pointers.size===0&&!!pick(e.clientX,e.clientY));return}
   const dx=e.clientX-drag.x,dy=e.clientY-drag.y;
   if(!drag.moved&&Math.abs(dx)+Math.abs(dy)>4){drag.moved=true;document.body.classList.add("drag")}
   if(drag.moved){const k=kk();V.lon=drag.lon-dx/k;V.lat=drag.lat+dy/k;req()}
 });
 addEventListener("pointerup",e=>{
   document.body.classList.remove("drag");
-  if(drag&&!drag.moved){
+  const wasPinch=!!pinch;pointers.delete(e.pointerId);if(pointers.size<2)pinch=null;
+  if(!wasPinch&&drag&&!drag.moved){
     const p=pick(e.clientX,e.clientY);
-    if(p&&p.add&&!S.list.includes(p.add)){S.list.push(p.add);save();rebuild()}
+    if(p&&p.add&&!S.list.includes(p.add)){
+      if(S.list.length>=MAX_PIN)showToast(`Лимит: не более ${MAX_PIN} закреплённых городов`);
+      else{S.list.push(p.add);save();rebuild()}
+    }
     else if(p&&p.rm){S.list=S.list.filter(n=>n!==p.rm);save();rebuild()}
   }
   drag=null;
 });
+addEventListener("pointercancel",resetPointers);
+addEventListener("blur",resetPointers);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)resetPointers()});
+addEventListener("wheel",e=>{
+  if(inUi(e))return;e.preventDefault();if(S.lock)return;
+  const unit=e.deltaMode===1?33:e.deltaMode===2?800:1;
+  zoomAt(e.clientX,e.clientY,clamp(Math.exp(-e.deltaY*unit*.0015),.7,1.45));
+},{passive:false});
 addEventListener("keydown",e=>{
-  if(e.key==="Escape"){panel.hidden=true;return}
-  if(e.target.tagName==="INPUT")return;
+  if(e.key==="Escape"){panel.hidden=true;$("#gear").focus();return}
+  if(e.target.tagName==="INPUT"||S.lock)return;
   const k=kk(),s=60/k;
-  if(e.key==="+"||e.key==="=")zoomHome(1.4);
-  else if(e.key==="-"||e.key==="_")zoomHome(1/1.4);
+  if(e.key==="+"||e.key==="=")zoomHome(ZOOM_STEP);
+  else if(e.key==="-"||e.key==="_")zoomHome(1/ZOOM_STEP);
   else if(e.key==="0")resetView();
   else if(e.key==="ArrowLeft")V.lon-=s;else if(e.key==="ArrowRight")V.lon+=s;
   else if(e.key==="ArrowUp")V.lat+=s;else if(e.key==="ArrowDown")V.lat-=s;
   else return;
   req();
 });
-$("#zi").onclick=()=>zoomHome(1.6);
-$("#zo").onclick=()=>zoomHome(1/1.6);
+$("#zi").onclick=()=>zoomHome(ZOOM_STEP);
+$("#zo").onclick=()=>zoomHome(1/ZOOM_STEP);
 $("#zh").onclick=resetView;
+$("#lock").onclick=()=>{setLock(!S.lock);showToast(S.lock?"Карта заблокирована":"Карта разблокирована")};
 
 /* панель настроек */
 const panel=$("#panel"),q=$("#q");let hideT;
@@ -297,25 +366,36 @@ function panelRender(){
   const cur=$("#cur");cur.innerHTML="";
   const row=(c,isHome)=>{
     const li=document.createElement("li");li.className="row"+(isHome?" h":"");
-    li.innerHTML="<span></span>";li.firstChild.textContent=c.n+(isHome?" — ваш город":"");
+    li.innerHTML="<span></span>";li.firstChild.textContent=c.n+(isHome?(S.home?" — ваш город":" — ваш город (авто)"):"");
     const b=(txt,fn,lab)=>{const x=document.createElement("button");x.textContent=txt;x.title=lab;x.setAttribute("aria-label",lab+": "+c.n);x.onclick=fn;li.appendChild(x)};
     if(!isHome){b("★",()=>{S.home=c.n;save();rebuild();resetView()},"Сделать своим городом");b("✕",()=>{S.list=S.list.filter(n=>n!==c.n);save();rebuild()},"Убрать")}
     cur.appendChild(li);
   };
   row(HM,true);S.list.map(byName).filter(c=>c.n!==HM.n).forEach(c=>row(c,false));
-  $("#h24").checked=S.h24;$("#ctr").checked=S.center;search();
+  $("#home-cur").textContent=S.home?`Ваш город: ${HM.n}`:`Ваш город не указан — авто по системному часовому поясу: ${HM.n}`;
+  $("#home-clear").hidden=!S.home;
+  $("#h24").checked=S.h24;$("#ctr").checked=S.center;applyLock();search();
 }
 function search(){
-  const v=q.value.trim().toLowerCase(),res=$("#res");res.innerHTML="";if(!v)return;
+  const v=q.value.trim().toLowerCase(),res=$("#res");res.innerHTML="";
+  const atLimit=S.list.length>=MAX_PIN;
+  if(atLimit)res.textContent=`Лимит закрепления (${MAX_PIN}) достигнут — кнопка ⌂ по-прежнему делает город вашим.`;
+  if(!v)return;
   CITIES.filter(c=>!S.list.includes(c.n)&&c.n!==HM.n&&(c.n.toLowerCase().includes(v)||c.tz.toLowerCase().includes(v))).slice(0,8).forEach(c=>{
-    const b=document.createElement("button");b.textContent="+ "+c.n;
-    b.onclick=()=>{S.list.push(c.n);q.value="";save();rebuild()};res.appendChild(b);
+    const chip=document.createElement("span");chip.className="chip";
+    const add=document.createElement("button");add.textContent="+ "+c.n;add.setAttribute("aria-label","Закрепить город: "+c.n);
+    add.onclick=()=>{if(S.list.length>=MAX_PIN){showToast(`Лимит: не более ${MAX_PIN} закреплённых городов`);return}S.list.push(c.n);q.value="";save();rebuild()};
+    const hom=document.createElement("button");hom.textContent="⌂";hom.title="Сделать своим городом";hom.setAttribute("aria-label","Сделать своим городом: "+c.n);
+    hom.onclick=()=>{S.home=c.n;save();rebuild();resetView();showToast(`Ваш город: ${c.n}`)};
+    chip.append(add,hom);res.appendChild(chip);
   });
-  if(!res.children.length)res.textContent="Такого города нет в списке";
+  if(!res.querySelector(".chip"))res.textContent="Такого города нет в списке";
 }
 q.oninput=search;
+$("#home-clear").onclick=()=>{S.home=null;save();rebuild();resetView();showToast(`Ваш город — авто по системному часовому поясу: ${HM.n}`)};
 $("#h24").onchange=e=>{S.h24=e.target.checked;save();clearBg();tick();req()};
 $("#ctr").onchange=e=>{S.center=e.target.checked;save();resetView()};
+$("#lock-cb").onchange=e=>setLock(e.target.checked);
 $("#gear").onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden)q.focus()};
 
 /* Lively Wallpaper: свойства из панели настроек приложения */
@@ -323,10 +403,11 @@ window.livelyPropertyListener=(n,v)=>{
   let L={};try{L=JSON.parse(localStorage.getItem(K+".lp")||"{}")}catch(e){}
   if(L[n]===v)return;
   L[n]=v;try{localStorage.setItem(K+".lp",JSON.stringify(L))}catch(e){}
-  if(n==="cities")S.list=String(v).split(",").map(s=>s.trim()).filter(byName).map(s=>byName(s).n);
-  if(n==="home"&&byName(v))S.home=byName(v).n;
+  if(n==="cities"){const parsed=[...new Set(String(v).split(",").map(s=>s.trim()).filter(byName).map(s=>byName(s).n))];if(parsed.length>MAX_PIN)console.warn(`Lively: городов больше лимита ${MAX_PIN}, лишние отброшены`);S.list=parsed.slice(0,MAX_PIN)}
+  if(n==="home"){if(String(v??"").trim()==="")S.home=null;else if(byName(v))S.home=byName(v).n}
   if(n==="h24")S.h24=!!v;
   if(n==="center")S.center=!!v;
+  if(n==="lock")S.lock=!!v;
   save();rebuild();resetView();
 };
 shade();rebuild();resetView();
