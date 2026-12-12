@@ -4,6 +4,8 @@
 
 Проект без зависимостей и полностью офлайн: один HTML-файл, системные шрифты, ни одного внешнего запроса. Карта и время Солнца рисуются кодом во время загрузки.
 
+![Мировые часы: карта мира с днём и ночью и временем городов](world-clock-lively/lively_t.jpg)
+
 ## Установка в Lively Wallpaper
 
 1. Откройте [Lively Wallpaper](https://rocksdanister.github.io/lively/) и нажмите **Add Wallpaper**.
@@ -70,6 +72,7 @@ world-clock-lively/      канонический источник (пакет �
   index.html             всё приложение: данные, стили, логика
   LivelyInfo.json        метаданные пакета
   LivelyProperties.json  настройки для панели Lively
+  lively_t.jpg           миниатюра-превью для библиотеки Lively (скриншот из Edge)
 world-clock-wallpaper.html  генерируется: npm run build (не редактировать)
 scripts/build.mjs        синхронизация корневого файла
 tests/logic.test.mjs     node:test по чистой логике, извлекаемой из index.html
