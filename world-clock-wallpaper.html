@@ -45,6 +45,9 @@ button{font:inherit}
 #res{display:flex;flex-wrap:wrap;gap:.4rem;margin-top:.5rem}
 #res button,.row button{background:#16263b;border:1px solid #2a3a4f;color:var(--ink);border-radius:.4rem;padding:.25rem .55rem;cursor:pointer}
 #res button:hover,.row button:hover{border-color:var(--home)}
+.chip{display:inline-flex;align-items:center;gap:.15rem;background:#16263b;border:1px solid #2a3a4f;border-radius:.4rem;padding:.1rem .3rem}
+#res .chip button{background:transparent;border:0;color:var(--ink);padding:.1rem .25rem;cursor:pointer}
+#res .chip button:hover{color:var(--home)}
 #cur{list-style:none;margin:0;padding:0}
 .row{display:flex;align-items:center;gap:.4rem;padding:.3rem 0}
 .row span{flex:1}
@@ -66,7 +69,8 @@ button{font:inherit}
   <button id="gear" aria-label="Настройки городов" title="Города">⚙</button>
 </div>
 <aside id="panel" hidden>
-  <p class="hint">Кнопки + и −, колесо мыши и щипок двумя пальцами меняют масштаб, перетаскивание двигает карту. Клик по городу на карте закрепляет его с временем (не более 20), повторный клик по метке убирает.</p>
+  <p class="hint">Кнопки + и −, колесо мыши и щипок двумя пальцами меняют масштаб, перетаскивание двигает карту. Клик по городу на карте закрепляет его с временем (не более 20), повторный клик по метке убирает. Кнопка ⌂ у найденного города сразу делает его вашим.</p>
+  <div class="row"><span id="home-cur"></span><button id="home-clear" type="button" title="Определять ваш город по системному часовому поясу">Авто</button></div>
   <input id="q" type="search" placeholder="Добавить город" aria-label="Добавить город" autocomplete="off">
   <div id="res"></div>
   <h2>Закреплены</h2>
@@ -83,7 +87,7 @@ const CITIES=RAW.map((a,i)=>({n:a[0],lat:a[1],lon:a[2],tz:TZS[a[3]],r:i}));
 
 const $=s=>document.querySelector(s),K="worldclock.v4",NS="http://www.w3.org/2000/svg",MAX_PIN=20;
 const mask=Uint8Array.from(atob(MASK),c=>c.charCodeAt(0));
-let S={list:["Москва","Токио"],home:"Петропавловск",h24:true,center:true};
+let S={list:["Москва","Токио"],home:null,h24:true,center:true}; /* home=null — город определяется авто по системному часовому поясу */
 try{Object.assign(S,JSON.parse(localStorage.getItem(K)||"{}"))}catch(e){}
 const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
 const byName=n=>CITIES.find(c=>c.n.toLowerCase()===String(n).trim().toLowerCase());
@@ -98,7 +102,16 @@ function off(tz,t){
     return (Date.UTC(p.year,p.month-1,p.day,p.hour,p.minute,p.second)-Math.floor(t/1000)*1000)/6e4;
   }catch(e){if(!tzWarned.has(tz)){tzWarned.add(tz);console.warn("Неизвестный часовой пояс, взят UTC:",tz)}return 0}
 }
-const home=()=>byName(S.home)||byName("Петропавловск")||CITIES[0];
+const TZ_ALIAS={"Europe/Kyiv":"Europe/Kiev","Asia/Yangon":"Asia/Rangoon","Asia/Almaty":"Asia/Aqtobe","Asia/Qyzylorda":"Asia/Aqtobe","Asia/Oral":"Asia/Aqtobe","Asia/Qostanay":"Asia/Aqtobe","Asia/Atyrau":"Asia/Aqtobe"};
+function autoHome(tzArg,nowArg){
+  const now=typeof nowArg==="number"?nowArg:Date.now();
+  let tz=tzArg;
+  if(!tz){try{tz=Intl.DateTimeFormat().resolvedOptions().timeZone}catch(e){tz=""}}
+  if(tz){const want=TZ_ALIAS[tz]||tz;const byTz=CITIES.find(c=>(TZ_ALIAS[c.tz]||c.tz)===want);if(byTz)return byTz}
+  const offVal=tz?off(tz,now):-new Date(now).getTimezoneOffset();
+  return CITIES.find(c=>off(c.tz,now)===offVal)||null;
+}
+const home=()=>byName(S.home)||autoHome()||CITIES[0];
 const dist=(a,b)=>{const r=Math.PI/180;return Math.hypot((b.lon-a.lon)*r*Math.cos((a.lat+b.lat)/2*r),(b.lat-a.lat)*r)*6371};
 
 let W,H,sc,items=[],HM,ORDER=[],bgShown=[];
@@ -331,25 +344,33 @@ function panelRender(){
   const cur=$("#cur");cur.innerHTML="";
   const row=(c,isHome)=>{
     const li=document.createElement("li");li.className="row"+(isHome?" h":"");
-    li.innerHTML="<span></span>";li.firstChild.textContent=c.n+(isHome?" — ваш город":"");
+    li.innerHTML="<span></span>";li.firstChild.textContent=c.n+(isHome?(S.home?" — ваш город":" — ваш город (авто)"):"");
     const b=(txt,fn,lab)=>{const x=document.createElement("button");x.textContent=txt;x.title=lab;x.setAttribute("aria-label",lab+": "+c.n);x.onclick=fn;li.appendChild(x)};
     if(!isHome){b("★",()=>{S.home=c.n;save();rebuild();resetView()},"Сделать своим городом");b("✕",()=>{S.list=S.list.filter(n=>n!==c.n);save();rebuild()},"Убрать")}
     cur.appendChild(li);
   };
   row(HM,true);S.list.map(byName).filter(c=>c.n!==HM.n).forEach(c=>row(c,false));
+  $("#home-cur").textContent=S.home?`Ваш город: ${HM.n}`:`Ваш город не указан — авто по системному часовому поясу: ${HM.n}`;
+  $("#home-clear").hidden=!S.home;
   $("#h24").checked=S.h24;$("#ctr").checked=S.center;search();
 }
 function search(){
   const v=q.value.trim().toLowerCase(),res=$("#res");res.innerHTML="";
-  if(S.list.length>=MAX_PIN){res.textContent=`Лимит: закреплено ${MAX_PIN} городов. Уберите один, чтобы добавить новый.`;return}
+  const atLimit=S.list.length>=MAX_PIN;
+  if(atLimit)res.textContent=`Лимит закрепления (${MAX_PIN}) достигнут — кнопка ⌂ по-прежнему делает город вашим.`;
   if(!v)return;
   CITIES.filter(c=>!S.list.includes(c.n)&&c.n!==HM.n&&(c.n.toLowerCase().includes(v)||c.tz.toLowerCase().includes(v))).slice(0,8).forEach(c=>{
-    const b=document.createElement("button");b.textContent="+ "+c.n;
-    b.onclick=()=>{if(S.list.length>=MAX_PIN){showToast(`Лимит: не более ${MAX_PIN} закреплённых городов`);return}S.list.push(c.n);q.value="";save();rebuild()};res.appendChild(b);
+    const chip=document.createElement("span");chip.className="chip";
+    const add=document.createElement("button");add.textContent="+ "+c.n;add.setAttribute("aria-label","Закрепить город: "+c.n);
+    add.onclick=()=>{if(S.list.length>=MAX_PIN){showToast(`Лимит: не более ${MAX_PIN} закреплённых городов`);return}S.list.push(c.n);q.value="";save();rebuild()};
+    const hom=document.createElement("button");hom.textContent="⌂";hom.title="Сделать своим городом";hom.setAttribute("aria-label","Сделать своим городом: "+c.n);
+    hom.onclick=()=>{S.home=c.n;save();rebuild();resetView();showToast(`Ваш город: ${c.n}`)};
+    chip.append(add,hom);res.appendChild(chip);
   });
-  if(!res.children.length)res.textContent="Такого города нет в списке";
+  if(!res.querySelector(".chip"))res.textContent="Такого города нет в списке";
 }
 q.oninput=search;
+$("#home-clear").onclick=()=>{S.home=null;save();rebuild();resetView();showToast(`Ваш город — авто по системному часовому поясу: ${HM.n}`)};
 $("#h24").onchange=e=>{S.h24=e.target.checked;save();clearBg();tick();req()};
 $("#ctr").onchange=e=>{S.center=e.target.checked;save();resetView()};
 $("#gear").onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden)q.focus()};
@@ -360,7 +381,7 @@ window.livelyPropertyListener=(n,v)=>{
   if(L[n]===v)return;
   L[n]=v;try{localStorage.setItem(K+".lp",JSON.stringify(L))}catch(e){}
   if(n==="cities"){const parsed=[...new Set(String(v).split(",").map(s=>s.trim()).filter(byName).map(s=>byName(s).n))];if(parsed.length>MAX_PIN)console.warn(`Lively: городов больше лимита ${MAX_PIN}, лишние отброшены`);S.list=parsed.slice(0,MAX_PIN)}
-  if(n==="home"&&byName(v))S.home=byName(v).n;
+  if(n==="home"){if(String(v??"").trim()==="")S.home=null;else if(byName(v))S.home=byName(v).n}
   if(n==="h24")S.h24=!!v;
   if(n==="center")S.center=!!v;
   save();rebuild();resetView();
