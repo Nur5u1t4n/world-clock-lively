@@ -274,6 +274,7 @@ function zoomAt(cx,cy,f){
 const zoomHome=f=>{const h=items[0];h&&h.vis?zoomAt(h.x,h.y,f):zoomAt(W/2,(H-SB)/2,f)};
 const inUi=e=>e.target.closest&&e.target.closest("#panel,#ctl");
 let drag=null,pinch=null;const pointers=new Map();
+function resetPointers(){pointers.clear();pinch=null;drag=null;document.body.classList.remove("drag")}
 function pick(x,y){
   let best=null,bd=1e9;
   items.forEach(it=>{if(!it.home&&it.vis){const d=Math.hypot(it.x-x,it.y-y);if(d<14&&d<bd){bd=d;best={rm:it.c.n}}}});
@@ -292,6 +293,8 @@ addEventListener("pointerdown",e=>{
 addEventListener("pointermove",e=>{
   document.body.classList.add("act");clearTimeout(hideT);hideT=setTimeout(()=>{if(panel.hidden)document.body.classList.remove("act")},3000);
   if(pointers.has(e.pointerId))pointers.set(e.pointerId,{x:e.clientX,y:e.clientY});
+  /* pointerup мог потеряться над другим окном: кнопка физически отпущена (buttons===0), а драга активен — сбрасываем залипшее состояние */
+  if(e.buttons===0&&(drag||pinch||pointers.size)){resetPointers();document.body.classList.toggle("pk",!!pick(e.clientX,e.clientY));return}
   if(pinch&&pointers.size>=2){
     const p=[...pointers.values()],d=Math.hypot(p[0].x-p[1].x,p[0].y-p[1].y),mx=(p[0].x+p[1].x)/2,my=(p[0].y+p[1].y)/2,k=kk();
     V.lon-=(mx-pinch.mx)/k;V.lat+=(my-pinch.my)/k;
@@ -316,7 +319,9 @@ addEventListener("pointerup",e=>{
   }
   drag=null;
 });
-addEventListener("pointercancel",e=>{pointers.delete(e.pointerId);if(pointers.size<2)pinch=null;drag=null;document.body.classList.remove("drag")});
+addEventListener("pointercancel",resetPointers);
+addEventListener("blur",resetPointers);
+document.addEventListener("visibilitychange",()=>{if(document.hidden)resetPointers()});
 addEventListener("wheel",e=>{
   if(inUi(e))return;e.preventDefault();
   const unit=e.deltaMode===1?33:e.deltaMode===2?800:1;
