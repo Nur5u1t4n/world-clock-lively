@@ -36,6 +36,7 @@ svg#ov{pointer-events:none}
 body.act #ctl,body.act #legend,#ctl:focus-within,#legend:hover{opacity:1}
 #ctl button{width:2.6rem;height:2.6rem;border-radius:50%;border:1px solid #2a3a4f;background:rgba(14,22,35,.9);color:var(--ink);font-size:1.3rem;line-height:1;cursor:pointer}
 #ctl button:hover{border-color:var(--home)}
+#lock{font-family:"Segoe UI Symbol",system-ui,sans-serif}
 #panel{position:absolute;right:1.2rem;bottom:calc(var(--sb) + 4.2rem);width:23rem;max-height:calc(100vh - var(--sb) - 6rem);overflow:auto;padding:1rem;background:rgba(14,22,35,.94);border:1px solid #2a3a4f;border-radius:.7rem;font-size:1rem;cursor:default;user-select:text}
 #panel[hidden]{display:none}
 #toast{position:absolute;left:50%;transform:translateX(-50%);bottom:calc(var(--sb) + .8rem);padding:.5rem 1rem;background:rgba(14,22,35,.94);border:1px solid var(--home);border-radius:.5rem;color:var(--ink);font-size:.9rem;white-space:nowrap}
@@ -68,7 +69,7 @@ button{font:inherit}
   <button id="zi" aria-label="Приблизить" title="Приблизить">+</button>
   <button id="zo" aria-label="Отдалить" title="Отдалить">−</button>
   <button id="zh" aria-label="Вернуть карту" title="Вернуть карту">⌂</button>
-  <button id="lock" aria-label="Заблокировать карту" title="Заблокировать карту" aria-pressed="false">🔓</button>
+  <button id="lock" aria-label="Заблокировать карту" title="Заблокировать карту" aria-pressed="false">🔓&#xFE0E;</button>
   <button id="gear" aria-label="Настройки городов" title="Города">⚙</button>
 </div>
 <aside id="panel" hidden>
@@ -282,7 +283,7 @@ let drag=null,pinch=null;const pointers=new Map();
 function resetPointers(){pointers.clear();pinch=null;drag=null;document.body.classList.remove("drag")}
 function applyLock(){
   const b=$("#lock");if(!b)return;
-  b.textContent=S.lock?"🔒":"🔓";
+  b.textContent=S.lock?"🔒\uFE0E":"🔓\uFE0E"; /* U+FE0E — текстовая (монохромная) форма, как у остальных глифов */
   b.title=S.lock?"Карта заблокирована — нажмите, чтобы разблокировать":"Заблокировать карту";
   b.setAttribute("aria-label",b.title);b.setAttribute("aria-pressed",S.lock?"true":"false");
   $("#zi").disabled=$("#zo").disabled=$("#zh").disabled=!!S.lock;
