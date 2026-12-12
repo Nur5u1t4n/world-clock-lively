@@ -107,6 +107,18 @@ test("home: явный выбор важнее авто, невалидный о
   assert.equal(home().n, autoHome().n);
 });
 
+test("lock: камера заблокирована при S.lock во всех путях перемещения", () => {
+  assert.ok(extractFn("zoomAt").includes("S.lock"), "zoomAt должен уважать lock");
+  assert.ok(extractFn("resetView").includes("S.lock"), "resetView должен уважать lock");
+  assert.ok(html.includes('id="lock"'), "нет кнопки блокировки");
+  assert.ok(html.includes('id="lock-cb"'), "нет чекбокса блокировки в панели");
+  const def = html.match(/let S=\{([^}]*)\}/)[1];
+  assert.match(def, /lock:false/, "lock по умолчанию выключен");
+  const props = JSON.parse(readFileSync(join(root, "world-clock-lively", "LivelyProperties.json"), "utf8"));
+  assert.equal(props.lock.type, "checkbox");
+  assert.equal(props.lock.value, false);
+});
+
 test("нет хардкода родного города: дефолт пуст, Петропавловск не фолбэк", () => {
   assert.ok(!html.includes('home:"Петропавловск"'), "home по умолчанию не должен быть конкретикой");
   assert.ok(!html.includes('byName("Петропавловск")'), "фолбэк на конкретный город не должен существовать");
