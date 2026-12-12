@@ -185,6 +185,7 @@ test("пакет Lively: миниатюра превью существует и
 
 test("lively persistence: панель предупреждает про временный профиль и даёт скопировать список в Customize", () => {
   assert.ok(html.includes('id="persist-note"'), "нет подсказки о сохранении");
+  assert.ok(html.includes("включите Disk cache"), "подсказка должна первым пунктом предлагать Disk cache");
   assert.ok(html.includes('id="copy-cities"'), "нет кнопки копирования списка");
   assert.ok(html.includes("livelyHost=true"), "флаг хоста Lively не выставляется в слушателе свойств");
   assert.ok(html.includes("navigator.clipboard.writeText"), "нет копирования списка городов");

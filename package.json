@@ -1,6 +1,6 @@
 {
   "name": "world-clock-lively",
-  "version": "2.1.2",
+  "version": "2.1.3",
   "private": true,
   "description": "Мировые часы для Lively Wallpaper: карта мира с днём и ночью и временем в выбранных городах. Без зависимостей, полностью офлайн.",
   "scripts": {
