@@ -183,6 +183,15 @@ test("пакет Lively: миниатюра превью существует и
   assert.equal(info.AppVersion, `${pkg.version}.0`, "AppVersion должен соответствовать package.json");
 });
 
+test("lively persistence: панель предупреждает про временный профиль и даёт скопировать список в Customize", () => {
+  assert.ok(html.includes('id="persist-note"'), "нет подсказки о сохранении");
+  assert.ok(html.includes('id="copy-cities"'), "нет кнопки копирования списка");
+  assert.ok(html.includes("livelyHost=true"), "флаг хоста Lively не выставляется в слушателе свойств");
+  assert.ok(html.includes("navigator.clipboard.writeText"), "нет копирования списка городов");
+  const readme = readFileSync(join(root, "README.md"), "utf8");
+  assert.ok(readme.includes("Disk cache"), "README должен объяснять про Disk cache");
+});
+
 test("корневой файл синхронизирован с источником (npm run build)", () => {
   const built = readFileSync(join(root, "world-clock-wallpaper.html"));
   const source = readFileSync(join(root, "world-clock-lively", "index.html"));

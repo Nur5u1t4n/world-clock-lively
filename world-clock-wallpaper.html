@@ -51,6 +51,8 @@ button{font:inherit}
 .chip{display:inline-flex;align-items:center;gap:.15rem;background:#16263b;border:1px solid #2a3a4f;border-radius:.4rem;padding:.1rem .3rem}
 #res .chip button{background:transparent;border:0;color:var(--ink);padding:.1rem .25rem;cursor:pointer}
 #res .chip button:hover{color:var(--home)}
+#copy-cities{background:#16263b;border:1px solid #2a3a4f;color:var(--ink);border-radius:.4rem;padding:.35rem .6rem;cursor:pointer;margin-bottom:.7rem}
+#copy-cities:hover{border-color:var(--home)}
 #cur{list-style:none;margin:0;padding:0}
 .row{display:flex;align-items:center;gap:.4rem;padding:.3rem 0}
 .row span{flex:1}
@@ -75,6 +77,8 @@ button{font:inherit}
 <aside id="panel" hidden>
   <p class="hint">Кнопки + и −, колесо мыши и щипок двумя пальцами меняют масштаб, перетаскивание двигает карту. Клик по городу на карте закрепляет его с временем (не более 20), повторный клик по метке убирает. Кнопка ⌂ у найденного города сразу делает его вашим.</p>
   <div class="row"><span id="home-cur"></span><button id="home-clear" type="button" title="Определять ваш город по системному часовому поясу">Авто</button></div>
+  <p class="hint" id="persist-note" hidden>Вы запущены в Lively. Чтобы города переживали перезапуск без Disk cache, скопируйте список кнопкой ниже и вставьте его в Customize → «Города через запятую» (ваш город, формат и блокировку — там же).</p>
+  <button id="copy-cities" type="button" hidden>Скопировать список городов для Lively</button>
   <input id="q" type="search" placeholder="Добавить город" aria-label="Добавить город" autocomplete="off">
   <div id="res"></div>
   <h2>Закреплены</h2>
@@ -96,6 +100,7 @@ let S={list:["Москва","Токио"],home:null,h24:true,center:true,lock:fa
 try{Object.assign(S,JSON.parse(localStorage.getItem(K)||"{}"))}catch(e){}
 const save=()=>{try{localStorage.setItem(K,JSON.stringify(S))}catch(e){}};
 const byName=n=>CITIES.find(c=>c.n.toLowerCase()===String(n).trim().toLowerCase());
+let livelyHost=false; /* true после первого вызова livelyPropertyListener — мы под Lively, localStorage может быть временным */
 const p2=n=>String(n).padStart(2,"0"),clamp=(v,a,b)=>Math.min(b,Math.max(a,v));
 let toastT;function showToast(m){const t=$("#toast");t.textContent=m;t.hidden=false;clearTimeout(toastT);toastT=setTimeout(()=>t.hidden=true,2600)}
 
@@ -374,6 +379,7 @@ function panelRender(){
   row(HM,true);S.list.map(byName).filter(c=>c.n!==HM.n).forEach(c=>row(c,false));
   $("#home-cur").textContent=S.home?`Ваш город: ${HM.n}`:`Ваш город не указан — авто по системному часовому поясу: ${HM.n}`;
   $("#home-clear").hidden=!S.home;
+  $("#persist-note").hidden=$("#copy-cities").hidden=!livelyHost;
   $("#h24").checked=S.h24;$("#ctr").checked=S.center;applyLock();search();
 }
 function search(){
@@ -393,13 +399,23 @@ function search(){
 }
 q.oninput=search;
 $("#home-clear").onclick=()=>{S.home=null;save();rebuild();resetView();showToast(`Ваш город — авто по системному часовому поясу: ${HM.n}`)};
+$("#copy-cities").onclick=async()=>{
+  const text=S.list.join(", "),okMsg="Список скопирован: вставьте в Lively → по обоям ПКМ → Customize → «Города через запятую»";
+  try{await navigator.clipboard.writeText(text);showToast(okMsg)}
+  catch(e){
+    const ta=document.createElement("textarea");ta.value=text;ta.style.position="fixed";ta.style.opacity="0";document.body.appendChild(ta);ta.select();
+    let ok=false;try{ok=document.execCommand("copy")}catch(err){}
+    ta.remove();showToast(ok?okMsg:`Вставьте в Customize → «Города через запятую»: ${text}`);
+  }
+};
 $("#h24").onchange=e=>{S.h24=e.target.checked;save();clearBg();tick();req()};
 $("#ctr").onchange=e=>{S.center=e.target.checked;save();resetView()};
 $("#lock-cb").onchange=e=>setLock(e.target.checked);
-$("#gear").onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden)q.focus()};
+$("#gear").onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden){panelRender();q.focus()}};
 
 /* Lively Wallpaper: свойства из панели настроек приложения */
 window.livelyPropertyListener=(n,v)=>{
+  livelyHost=true;
   let L={};try{L=JSON.parse(localStorage.getItem(K+".lp")||"{}")}catch(e){}
   if(L[n]===v)return;
   L[n]=v;try{localStorage.setItem(K+".lp",JSON.stringify(L))}catch(e){}
