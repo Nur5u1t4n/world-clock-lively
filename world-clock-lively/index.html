@@ -230,7 +230,7 @@ function tick(){
   const minute=Math.floor(now/6e4);if(minute!==lastMin){lastMin=minute;BG.forEach(b=>{b.w=0;b.h=0});ch=true}
   items.forEach(it=>{
     const oc=off(it.c.tz,now),d=new Date(now+oc*6e4),h=d.getUTCHours(),m=d.getUTCMinutes();
-    it.t.textContent=fmtT(h,m)+fmtAP(h);
+    it.t.textContent=it.home?fmtT(h,m):fmtT(h,m)+fmtAP(h); /* домашнему AP ставится после секунд ниже */
     if(it.home){const sm=document.createElement("small");sm.textContent=p2(d.getUTCSeconds());it.t.appendChild(sm);const ap=fmtAP(h);if(ap)it.t.appendChild(document.createTextNode(ap))}
     else{
       const df=(oc-oh)/60,a=Math.abs(df),hh=Math.floor(a),mm=Math.round((a-hh)*60);
