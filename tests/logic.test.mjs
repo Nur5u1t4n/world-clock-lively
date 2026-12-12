@@ -2,7 +2,7 @@
 // Функции извлекаются из исходника (а не копируются), чтобы тесты не расходились с кодом.
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync, existsSync, statSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -171,6 +171,16 @@ test("данные: битмаска 240×120, зоны и города согл
   for (const required of ["Алматы", "Москва", "Токио", "Петропавловск"]) {
     assert.ok(names.includes(required), `нет ожидаемого города: ${required}`);
   }
+});
+
+test("пакет Lively: миниатюра превью существует и указана в LivelyInfo, версии согласованы", () => {
+  const info = JSON.parse(readFileSync(join(root, "world-clock-lively", "LivelyInfo.json"), "utf8"));
+  assert.equal(info.Thumbnail, "lively_t.jpg");
+  const thumbPath = join(root, "world-clock-lively", info.Thumbnail);
+  assert.ok(existsSync(thumbPath), "нет файла миниатюры");
+  assert.ok(statSync(thumbPath).size > 10000, "миниатюра подозрительно маленькая");
+  const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
+  assert.equal(info.AppVersion, `${pkg.version}.0`, "AppVersion должен соответствовать package.json");
 });
 
 test("корневой файл синхронизирован с источником (npm run build)", () => {
