@@ -111,6 +111,7 @@ test("lock: камера заблокирована при S.lock во всех 
   assert.ok(extractFn("zoomAt").includes("S.lock"), "zoomAt должен уважать lock");
   assert.ok(extractFn("resetView").includes("S.lock"), "resetView должен уважать lock");
   assert.ok(html.includes('id="lock"'), "нет кнопки блокировки");
+  assert.ok(html.includes("\\uFE0E") && html.includes("&#xFE0E;"), "иконка замка должна быть текстовой (монохромной), не цветным эмодзи");
   assert.ok(html.includes('id="lock-cb"'), "нет чекбокса блокировки в панели");
   const def = html.match(/let S=\{([^}]*)\}/)[1];
   assert.match(def, /lock:false/, "lock по умолчанию выключен");
