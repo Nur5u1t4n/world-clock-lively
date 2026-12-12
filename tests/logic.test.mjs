@@ -27,17 +27,26 @@ function extractLine(re, label) {
   return m[0];
 }
 
-const S = { h24: true };
-const factory = new Function("S", `
+const TZS = [...html.match(/const TZS=\[(.*?)\];/s)[1].matchAll(/"([^"]+)"/g)].map(m => m[1]);
+const CITIES = [...html.match(/const RAW=\[(.*?)\];\s*const CITIES/s)[1]
+  .matchAll(/\["([^"]+)",\s*([-\d.]+),\s*([-\d.]+),\s*(\d+)\]/g)]
+  .map((m, i) => ({ n: m[1], lat: +m[2], lon: +m[3], tz: TZS[+m[4]], r: i }));
+
+const S = { h24: true, home: null };
+const factory = new Function("S,CITIES", `
   ${extractLine(/const p2=[^\n]*/, "p2/clamp")}
+  ${extractLine(/const byName=[^\n]*/, "byName")}
   ${extractLine(/const wl=[^\n]*/, "wl")}
   ${extractLine(/const fm=[^\n]*/, "fm/tzWarned")}
   ${extractFn("off")}
+  ${extractLine(/const TZ_ALIAS=[^\n]*/, "TZ_ALIAS")}
+  ${extractFn("autoHome")}
+  ${extractLine(/const home=\(\)=>[^\n]*/, "home")}
   ${extractFn("sun")}
   ${extractLine(/const fmtT=[^\n]*/, "fmtT/fmtAP")}
-  return { p2, clamp, wl, off, sun, fmtT, fmtAP };
+  return { p2, clamp, wl, off, sun, fmtT, fmtAP, autoHome, home };
 `);
-const { p2, clamp, wl, off, sun, fmtT, fmtAP } = factory(S);
+const { p2, clamp, wl, off, sun, fmtT, fmtAP, autoHome, home } = factory(S, CITIES);
 
 test("wl: долгота приводится к диапазону [-180, 180)", () => {
   assert.equal(wl(190), -170);
@@ -68,6 +77,41 @@ test("off: DST и дробные зоны считаются через Intl", (
 
 test("off: неизвестная зона даёт 0 (UTC) и не падает", () => {
   assert.equal(off("Foo/Bar", Date.UTC(2026, 0, 15, 12)), 0);
+});
+
+test("autoHome: точное совпадение системной зоны", () => {
+  assert.equal(autoHome("Europe/Moscow", Date.UTC(2026, 0, 15, 12)).n, "Москва");
+  assert.equal(autoHome("Asia/Tokyo", Date.UTC(2026, 0, 15, 12)).n, "Токио");
+});
+
+test("autoHome: алиасы слитых/переименованных зон приводятся к списочным", () => {
+  // Казахстан с 2024 — одна зона UTC+5; система может отдавать любое из этих имён
+  assert.equal(autoHome("Asia/Qyzylorda", Date.UTC(2026, 0, 15, 12)).tz, "Asia/Aqtobe");
+  assert.equal(autoHome("Asia/Almaty", Date.UTC(2026, 0, 15, 12)).tz, "Asia/Aqtobe");
+  assert.equal(autoHome("Europe/Kyiv", Date.UTC(2026, 0, 15, 12)).tz, "Europe/Kiev");
+});
+
+test("autoHome: для зоны вне списка — совпадение по текущему оффсету", () => {
+  const date = Date.UTC(2026, 6, 15, 12);
+  const found = autoHome("Asia/Ust-Nera", date); // +10 без DST, в списке нет
+  assert.ok(found, "город по оффсету не найден");
+  assert.equal(off(found.tz, date), off("Asia/Ust-Nera", date));
+});
+
+test("home: явный выбор важнее авто, невалидный откатывается в авто", () => {
+  S.home = "Токио";
+  assert.equal(home().n, "Токио");
+  S.home = "Несуществующий город";
+  assert.equal(home().n, autoHome().n);
+  S.home = null;
+  assert.equal(home().n, autoHome().n);
+});
+
+test("нет хардкода родного города: дефолт пуст, Петропавловск не фолбэк", () => {
+  assert.ok(!html.includes('home:"Петропавловск"'), "home по умолчанию не должен быть конкретикой");
+  assert.ok(!html.includes('byName("Петропавловск")'), "фолбэк на конкретный город не должен существовать");
+  const props = JSON.parse(readFileSync(join(root, "world-clock-lively", "LivelyProperties.json"), "utf8"));
+  assert.equal(props.home.value, "", "в LivelyProperties home по умолчанию пуст (авто)");
 });
 
 test("sun: склонение у солнцестояний, долгота в полдень UTC близка к 0", () => {
@@ -111,8 +155,8 @@ test("данные: битмаска 240×120, зоны и города согл
     assert.ok(Math.abs(+lat) <= 90 && Math.abs(+lon) <= 180, `${name}: координаты`);
   }
   const names = cities.map(c => c[1]);
-  for (const required of ["Петропавловск", "Москва", "Токио"]) {
-    assert.ok(names.includes(required), `нет города по умолчанию: ${required}`);
+  for (const required of ["Алматы", "Москва", "Токио", "Петропавловск"]) {
+    assert.ok(names.includes(required), `нет ожидаемого города: ${required}`);
   }
 });
 
