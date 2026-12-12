@@ -1,0 +1,13 @@
+# OS / editor noise
+Thumbs.db
+Desktop.ini
+.DS_Store
+.vscode/
+.idea/
+*.log
+*~
+*.swp
+
+# Dependencies / build if added later (project is dependency-free by design)
+node_modules/
+dist/
